@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DAWN Shipment Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:system-ui,sans-serif;background:#0d0d10;color:#e2e8f0;font-size:13px}
+:root{--bg:#0d0d10;--card:#141418;--border:#1e2030;--border2:#2a2d3e;--lime:#b8f735;--blue:#5ab4f0;--amber:#f5a623;--red:#f05060;--green:#34d399;--teal:#2dd4bf;--muted:#64748b;--muted2:#94a3b8}
+
+/* LAYOUT */
+.app{display:flex;height:100vh;overflow:hidden}
+.sidebar{width:220px;flex-shrink:0;background:var(--card);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* SIDEBAR */
+.logo{padding:16px 18px 12px;border-bottom:1px solid var(--border)}
+.logo h1{font-size:22px;font-weight:900;letter-spacing:1px;color:#fff}
+.logo p{font-size:10px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.1em}
+.nav{flex:1;overflow-y:auto;padding:8px}
+.nav-section{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);padding:10px 8px 5px}
+.nav-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;cursor:pointer;color:var(--muted2);font-size:12px;transition:all .1s;border:1px solid transparent}
+.nav-item:hover{background:rgba(255,255,255,.05);color:#fff}
+.nav-item.active{background:rgba(184,247,53,.08);color:var(--lime);border-color:rgba(184,247,53,.15)}
+.nav-badge{margin-left:auto;background:rgba(255,255,255,.08);border-radius:10px;padding:1px 6px;font-size:9px;color:var(--muted)}
+.nav-item.active .nav-badge{background:rgba(184,247,53,.15);color:var(--lime)}
+
+/* UPLOAD BUTTON */
+.upload-btn{margin:10px;padding:11px 14px;background:var(--lime);color:#0d0d10;border:none;border-radius:8px;cursor:pointer;font-size:12px;font-weight:700;text-align:center;transition:background .1s;flex-shrink:0}
+.upload-btn:hover{background:#c8ff45}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);background:var(--card);flex-shrink:0}
+.topbar h2{font-size:16px;font-weight:700}
+.topbar-meta{flex:1;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--lime);display:inline-block;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.search-box{padding:6px 12px;background:rgba(255,255,255,.06);border:1px solid var(--border);color:#fff;border-radius:6px;font-size:12px;outline:none;width:180px}
+.search-box:focus{border-color:var(--blue)}
+.search-box::placeholder{color:var(--muted)}
+
+/* CONTENT */
+.content{flex:1;overflow-y:auto;padding:20px}
+
+/* EMPTY STATE */
+.empty-state{display:flex;align-items:center;justify-content:center;height:100%}
+.empty-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:48px 40px;text-align:center;max-width:480px;width:100%}
+.empty-card h2{font-size:22px;font-weight:700;margin-bottom:8px}
+.empty-card p{color:var(--muted2);line-height:1.7;margin-bottom:24px}
+.drop-zone{border:2px dashed var(--border2);border-radius:8px;padding:32px 20px;margin-bottom:16px;cursor:pointer;transition:all .15s}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--lime);background:rgba(184,247,53,.04)}
+.drop-zone .icon{font-size:32px;margin-bottom:10px}
+.drop-zone p{color:var(--muted2);font-size:12px}
+.drop-zone strong{color:var(--lime)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .1s}
+.btn-lime{background:var(--lime);color:#0d0d10}.btn-lime:hover{background:#c8ff45}
+.btn-outline{background:transparent;border:1px solid var(--border2);color:var(--muted2)}.btn-outline:hover{color:#fff;border-color:var(--muted)}
+
+/* KPI CARDS */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px;cursor:pointer;transition:border-color .1s}
+.kpi:hover{border-color:var(--border2)}
+.kpi.active{border-color:var(--lime)}
+.kpi-num{font-size:28px;font-weight:800;line-height:1;margin-bottom:3px;font-family:system-ui}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+
+/* SHEET SELECTOR */
+.sheet-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.sheet-tab{padding:4px 12px;border-radius:5px;font-size:11px;cursor:pointer;border:1px solid var(--border2);color:var(--muted2);background:transparent;transition:all .1s}
+.sheet-tab:hover{color:#fff;border-color:var(--muted)}
+.sheet-tab.active{background:rgba(90,180,240,.1);color:var(--blue);border-color:rgba(90,180,240,.3)}
+
+/* TABLE */
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:8px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:900px}
+th{padding:10px 14px;text-align:left;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:rgba(255,255,255,.02);border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr{cursor:pointer;transition:background .07s}
+tbody tr:hover td{background:rgba(255,255,255,.03)}
+tbody tr.row-delayed td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+tbody tr.row-risk td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+tbody tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
+tbody tr.row-done td:first-child{box-shadow:inset 3px 0 0 var(--lime)}
+tbody tr.row-pending td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;white-space:nowrap}
+.badge::before{content:'';width:4px;height:4px;border-radius:50%;background:currentColor}
+.badge-ok{background:rgba(52,211,153,.1);color:var(--green)}
+.badge-delayed{background:rgba(240,80,96,.1);color:var(--red)}
+.badge-risk{background:rgba(245,166,35,.1);color:var(--amber)}
+.badge-pending{background:rgba(90,180,240,.1);color:var(--blue)}
+.badge-done{background:rgba(184,247,53,.1);color:var(--lime)}
+
+/* CHIPS */
+.filter-chips{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.chip{padding:4px 12px;border-radius:4px;font-size:11px;cursor:pointer;border:1px solid var(--border);color:var(--muted);background:transparent;transition:all .1s}
+.chip:hover{color:#fff;border-color:var(--muted)}
+.chip.active{color:var(--lime);border-color:var(--lime);background:rgba(184,247,53,.06)}
+.chip-count{opacity:.6;margin-left:3px}
+
+/* TAGS */
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;margin-right:3px;margin-bottom:2px}
+.tag-po{background:rgba(90,180,240,.1);border:1px solid rgba(90,180,240,.2);color:var(--blue)}
+.tag-style{background:rgba(184,247,53,.07);border:1px solid rgba(184,247,53,.15);color:var(--lime)}
+
+/* JOURNEY */
+.journey{display:flex;align-items:center;gap:0;min-width:110px}
+.jdot{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--border2);background:var(--bg);flex-shrink:0}
+.jdot.done{background:var(--lime);border-color:var(--lime)}
+.jdot.active{background:var(--blue);border-color:var(--blue);box-shadow:0 0 6px var(--blue)}
+.jdot.late{background:var(--red);border-color:var(--red);box-shadow:0 0 6px var(--red)}
+.jline{flex:1;height:1px;background:var(--border2);min-width:6px}
+.jline.done{background:var(--lime)}.jline.late{background:var(--red)}
+
+/* MAP */
+.map-layout{display:flex;gap:14px;height:calc(100vh - 130px)}
+.map-sidebar{width:260px;flex-shrink:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.map-card{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:12px;cursor:pointer;transition:border-color .1s}
+.map-card:hover{border-color:var(--border2)}.map-card.selected{border-color:var(--teal)}
+.map-card h4{font-size:12px;font-weight:600;margin-bottom:2px}
+.map-card p{font-size:10px;color:var(--muted)}
+#mapbox{flex:1;border-radius:8px;border:1px solid var(--border)}
+.leaflet-tile-pane{filter:saturate(.3) brightness(.4)}
+
+/* DETAIL DRAWER */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;display:none;backdrop-filter:blur(3px)}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:460px;background:var(--card);border-left:1px solid var(--border);z-index:101;overflow-y:auto;display:none;animation:slideIn .2s ease}
+@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.drawer-header{padding:18px 20px 14px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);z-index:5;display:flex;align-items:flex-start;justify-content:space-between}
+.drawer-header h3{font-size:18px;font-weight:700}
+.drawer-close{cursor:pointer;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;background:rgba(255,255,255,.06);border-radius:4px}
+.drawer-close:hover{color:#fff}
+.drawer-body{padding:18px 20px}
+.section{margin-bottom:20px}
+.section-title{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:flex-start;padding:4px 0;gap:10px}
+.row-key{color:var(--muted2);font-size:11px;flex-shrink:0}
+.row-val{color:#fff;font-size:11px;text-align:right}
+.mini-table{width:100%;border-collapse:collapse;font-size:11px}
+.mini-table th{padding:5px 8px;text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:rgba(255,255,255,.03);border-bottom:1px solid var(--border)}
+.mini-table td{padding:6px 8px;border-bottom:1px solid var(--border)}
+.mini-table tr:last-child td{border-bottom:none}
+.mini-table .right{text-align:right}
+.timeline{list-style:none}
+.tl-item{display:flex;gap:10px;padding-bottom:14px;position:relative}
+.tl-item:not(:last-child)::after{content:'';position:absolute;left:4px;top:10px;bottom:0;width:1px;background:var(--border)}
+.tl-dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--border2);background:var(--bg);flex-shrink:0;margin-top:1px}
+.tl-dot.done{background:var(--lime);border-color:var(--lime)}.tl-dot.active{background:var(--blue);border-color:var(--blue)}.tl-dot.late{background:var(--red);border-color:var(--red)}
+.tl-label{font-size:11px;font-weight:500}.tl-date{font-size:10px;color:var(--muted)}
+
+/* MODAL */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.modal-bg.open{display:flex}
+.modal{background:var(--card);border:1px solid var(--border2);border-radius:12px;padding:28px;width:500px;max-height:85vh;overflow-y:auto;animation:popUp .18s ease}
+@keyframes popUp{from{transform:scale(.95);opacity:0}to{transform:scale(1);opacity:1}}
+.modal h2{font-size:18px;font-weight:700;margin-bottom:6px}
+.modal>p{color:var(--muted2);font-size:12px;line-height:1.7;margin-bottom:18px}
+.modal .drop-zone{margin-bottom:14px}
+.modal-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+
+/* STATUS BOX */
+.status-box{padding:10px 14px;border-radius:6px;font-size:12px;line-height:1.7;margin-top:12px;display:none;border:1px solid var(--border)}
+.status-box.loading{border-color:rgba(90,180,240,.3);color:var(--blue);background:rgba(90,180,240,.05)}
+.status-box.success{border-color:rgba(52,211,153,.3);color:var(--green);background:rgba(52,211,153,.05)}
+.status-box.error{border-color:rgba(240,80,96,.3);color:var(--red);background:rgba(240,80,96,.05)}
+
+/* SHARE BOX */
+.share-box{background:rgba(45,212,191,.05);border:1px solid rgba(45,212,191,.2);border-radius:6px;padding:12px 14px;margin-bottom:16px;font-size:11px;color:var(--teal);line-height:1.7}
+.share-url{display:block;margin-top:5px;font-size:10px;word-break:break-all;color:var(--teal);opacity:.8}
+
+/* TIMELINE VIEW */
+.tl-view-item{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .1s}
+.tl-view-item:hover{border-color:var(--border2)}
+.tl-milestones{display:flex;align-items:flex-end;margin-top:12px}
+.tl-ms{flex:1;text-align:center}
+.tl-ms-dot{width:8px;height:8px;border-radius:50%;margin:0 auto 4px;border:1.5px solid var(--border2);background:var(--bg)}
+.tl-ms-dot.done{background:var(--lime);border-color:var(--lime)}
+.tl-ms-label{font-size:8px;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}
+.tl-ms-date{font-size:9px;color:var(--muted2)}
+.tl-ms-connector{flex:1;height:1px;background:var(--border);margin-bottom:9px}
+.tl-ms-connector.done{background:var(--lime)}
+
+.buffer-ok{color:var(--green);font-size:10px}
+.buffer-warn{color:var(--amber);font-size:10px}
+.buffer-bad{color:var(--red);font-size:10px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="logo"><h1>DAWN</h1><p>Shipment Tracker</p></div>
+  <nav class="nav">
+    <div class="nav-section">Views</div>
+    <div class="nav-item active" onclick="nav('table',this)">📋 Overview</div>
+    <div class="nav-item" onclick="nav('timeline',this)">📅 Timeline</div>
+    <div class="nav-item" onclick="nav('cargo',this)">📦 Cargo Detail</div>
+    <div class="nav-item" onclick="nav('map',this)">🗺 Live Map <span class="nav-badge" id="badge-map">0</span></div>
+  </nav>
+  <button class="upload-btn" onclick="openModal()">⬆ Upload Excel File</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <h2 id="page-title">Overview</h2>
+    <div class="topbar-meta">
+      <span class="status-dot"></span>
+      <span id="meta-text">No data loaded</span>
+    </div>
+    <input class="search-box" placeholder="Search PO, B/L, carrier..." oninput="onSearch(this.value)">
+  </div>
+  <div class="content" id="content">
+    <div class="empty-state">
+      <div class="empty-card">
+        <div style="font-size:48px;margin-bottom:16px">📦</div>
+        <h2>Upload Your Shipment File</h2>
+        <p>Upload any Dawn Excel file — any filename, any sheet. Everyone with the link sees the same data automatically.</p>
+        <div class="drop-zone" id="main-drop" onclick="openModal()">
+          <div class="icon">📂</div>
+          <p><strong>Click to browse</strong> or drag & drop .xlsx anywhere on the page</p>
+        </div>
+        <button class="btn btn-lime" onclick="openModal()" style="width:100%;justify-content:center;padding:11px">⬆ Choose Excel File</button>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- UPLOAD MODAL -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h2>Upload Shipment Excel</h2>
+    <p>Upload any .xlsx file — any filename works. The tool scans every sheet and finds shipment data automatically. Once uploaded, everyone with the link sees the same data.</p>
+    <div class="drop-zone" id="modal-drop" onclick="pickFile()">
+      <div class="icon">📂</div>
+      <p><strong>Click to browse</strong> or drag & drop your .xlsx file<br><span style="color:var(--muted);font-size:10px">Scans all sheets automatically — any filename</span></p>
+    </div>
+    <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none" onchange="onFileChange(event)">
+    <div class="status-box" id="status-box"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-lime" onclick="pickFile()">Browse File</button>
+    </div>
+  </div>
+</div>
+
+<!-- DETAIL DRAWER -->
+<div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <div><h3 id="drawer-title"></h3><div id="drawer-badges" style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap"></div></div>
+    <span class="drawer-close" onclick="closeDrawer()">✕</span>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let allShipments = [];   // all shipments across all sheets
+let filtered = [];
+let searchQ = '';
+let statusFilter = 'all';
+let currentView = 'table';
+let leafMap = null;
+const TODAY = new Date(); TODAY.setHours(0,0,0,0);
+
+// ═══════════════════════════════════════════
+//  DATE HELPERS
+// ═══════════════════════════════════════════
+function parseDate(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  // ISO: 2026-03-09 or 2026-03-09 00:00:00
+  const m1 = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m1) return new Date(+m1[1], +m1[2]-1, +m1[3]);
+  // DD Mon YYYY
+  const months = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+  const m2 = s.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+  if (m2 && months[m2[2]] !== undefined) return new Date(+m2[3], months[m2[2]], +m2[1]);
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+function fmt(v) {
+  const d = parseDate(v);
+  return d ? d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+}
+function fmtShort(v) {
+  const d = parseDate(v);
+  return d ? d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'}) : '—';
+}
+function daysBetween(a, b) {
+  const da = parseDate(a), db = parseDate(b);
+  return (da && db) ? Math.round((db - da) / 86400000) : null;
+}
+function timeAgo(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 60) return m + 'm ago';
+  if (m < 1440) return Math.round(m/60) + 'h ago';
+  return Math.round(m/1440) + 'd ago';
+}
+
+// ═══════════════════════════════════════════
+//  STATUS CALCULATION
+// ═══════════════════════════════════════════
+function getStatus(s) {
+  if (s.delivered) return 'delivered';
+  const etd = parseDate(s.etdActual);
+  const eta = parseDate(s.etaGermany);
+  const req = parseDate(s.requiredDate);
+  if (etd && etd > TODAY) return 'pending';
+  if (req && eta) {
+    const buffer = daysBetween(eta, req);
+    if (buffer !== null && buffer < 0) return 'delayed';
+    if (buffer !== null && buffer < 7) return 'at-risk';
+  }
+  return 'on-time';
+}
+const STATUS_LABELS = {'on-time':'On Time','delayed':'Delayed','at-risk':'At Risk','pending':'Pending','delivered':'Delivered'};
+const STATUS_BADGE = {'on-time':'badge-ok','delayed':'badge-delayed','at-risk':'badge-risk','pending':'badge-pending','delivered':'badge-done'};
+const ROW_CLASS = {'on-time':'row-ok','delayed':'row-delayed','at-risk':'row-risk','pending':'row-pending','delivered':'row-done'};
+
+// ═══════════════════════════════════════════
+//  EXCEL PARSER — scans ALL sheets, any filename
+// ═══════════════════════════════════════════
+function parseExcel(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type:'array', cellDates:true });
+        const results = [];
+
+        for (const sheetName of wb.SheetNames) {
+          const ws = wb.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:false, dateNF:'YYYY-MM-DD' });
+          if (!rows.length) continue;
+
+          // Find CARGO INFORMATION and SHIPMENT INFORMATION sections
+          let cargoHeaderRow = -1, shipHeaderRow = -1;
+          for (let i = 0; i < rows.length; i++) {
+            const c0 = String(rows[i][0] || '').toUpperCase();
+            if (c0.includes('CARGO INFORMATION') && cargoHeaderRow < 0) cargoHeaderRow = i + 1;
+            if (c0.includes('SHIPMENT INFORMATION') && shipHeaderRow < 0) shipHeaderRow = i + 2; // skip col numbers row
+          }
+
+          // Skip sheets with no recognizable data
+          if (cargoHeaderRow < 0 && shipHeaderRow < 0) {
+            // Try heuristic: look for rows with B/L-like content
+            // If nothing found, skip this sheet
+            continue;
+          }
+
+          // Parse cargo lines (rows between cargo header and shipment header)
+          const cargoEnd = shipHeaderRow > 0 ? shipHeaderRow - 3 : rows.length;
+          const cargo = [];
+          const cargoStart = cargoHeaderRow > 0 ? cargoHeaderRow + 1 : 0;
+          for (let i = cargoStart; i < cargoEnd && i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || !r[0]) continue;
+            const po = String(r[0]).trim();
+            if (!po || po.toLowerCase() === 'po' || po.toLowerCase().includes('information')) continue;
+            cargo.push({
+              po,
+              style: String(r[1]||'').trim(),
+              color: String(r[2]||'').trim(),
+              season: String(r[3]||'').trim(),
+              wd: String(r[4]||'').trim(),
+              qty: parseInt(String(r[5]||'0').replace(/[^\d]/g,''), 10) || 0,
+              invoice: String(r[6]||'').trim(),
+            });
+          }
+
+          // Parse shipment rows — deduplicate by B/L, last update wins
+          const blMap = {};
+          const shipStart = shipHeaderRow > 0 ? shipHeaderRow + 1 : 0;
+          for (let i = shipStart; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || !r[0]) continue;
+            const bl = String(r[3]||'').trim();
+            if (!bl || bl === '(4)' || /^(b\/l|awb)/i.test(bl)) continue;
+            const val0 = String(r[0]||'').trim();
+            if (!val0 || val0.startsWith('(')) continue;
+            blMap[bl] = {
+              sheet: sheetName,
+              updatedDate:    String(r[0]||'').trim(),
+              shipMode:       String(r[1]||'Sea').trim(),
+              carrier:        String(r[2]||'').trim(),
+              bl,
+              destination:    String(r[4]||'').trim(),
+              orgEtd:         String(r[5]||'').trim(),
+              hoDate:         String(r[6]||'').trim(),
+              etdActual:      String(r[7]||'').trim(),
+              etaTransit:     String(r[8]||'').trim(),
+              departTransit:  String(r[9]||'').trim(),
+              etaGermany:     String(r[10]||'').trim(),
+              deliveredMuja:  String(r[11]||'').trim(),
+              requiredDate:   String(r[12]||'').trim(),
+              cargo: cargo,
+              delivered: !!String(r[11]||'').trim(),
+            };
+          }
+          results.push(...Object.values(blMap));
+        }
+        resolve(results);
+      } catch(err) { reject(err); }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  VOYAGE POSITION (HCM → Hamburg)
+// ═══════════════════════════════════════════
+const ROUTE = [
+  {lat:10.82,lng:106.63,name:'Ho Chi Minh Port'},
+  {lat:1.26,lng:103.82,name:'Singapore'},
+  {lat:3.8,lng:100.3,name:'Strait of Malacca'},
+  {lat:7.2,lng:81.5,name:'Indian Ocean'},
+  {lat:9.5,lng:72.8,name:'Arabian Sea'},
+  {lat:13.0,lng:50.0,name:'Gulf of Aden'},
+  {lat:15.6,lng:42.6,name:'Red Sea'},
+  {lat:27.5,lng:33.8,name:'Suez Canal'},
+  {lat:31.2,lng:32.3,name:'Mediterranean Sea'},
+  {lat:49.0,lng:2.3,name:'English Channel'},
+  {lat:51.8,lng:4.5,name:'North Sea'},
+  {lat:53.5,lng:9.9,name:'Hamburg'},
+];
+
+function getVesselPos(s) {
+  const etd = parseDate(s.etdActual), eta = parseDate(s.etaGermany);
+  if (!etd || !eta) return { lat: ROUTE[4].lat, lng: ROUTE[4].lng, name: ROUTE[4].name };
+  const total = (eta - etd) / 86400000;
+  const elapsed = Math.max(0, (TODAY - etd) / 86400000);
+  const progress = Math.min(0.99, elapsed / total);
+  const sc = ROUTE.length - 1;
+  const sp = progress * sc;
+  const si = Math.min(Math.floor(sp), sc - 1);
+  const sf = sp - si;
+  return {
+    lat: ROUTE[si].lat + (ROUTE[si+1].lat - ROUTE[si].lat) * sf,
+    lng: ROUTE[si].lng + (ROUTE[si+1].lng - ROUTE[si].lng) * sf,
+    name: ROUTE[si].name,
+  };
+}
+
+// ═══════════════════════════════════════════
+//  SHARING — Netlify Blobs via /api/data
+// ═══════════════════════════════════════════
+async function loadFromServer() {
+  try {
+    const r = await fetch('/api/data');
+    if (!r.ok) return null;
+    const data = await r.json();
+    return (data && data.ships && data.ships.length) ? data : null;
+  } catch { return null; }
+}
+
+async function saveToServer(ships, fileName) {
+  try {
+    const r = await fetch('/api/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ships, fileName }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+// ═══════════════════════════════════════════
+//  UPLOAD FLOW
+// ═══════════════════════════════════════════
+function pickFile() {
+  const el = document.getElementById('file-input');
+  el.value = '';
+  el.click();
+}
+
+function onFileChange(e) {
+  const f = e.target.files?.[0];
+  if (f) handleFile(f);
+}
+
+async function handleFile(file) {
+  const st = document.getElementById('status-box');
+  st.style.display = 'block';
+  st.className = 'status-box loading';
+  st.textContent = 'Reading ' + file.name + '...';
+
+  if (typeof XLSX === 'undefined') {
+    st.className = 'status-box error';
+    st.textContent = 'Excel library not loaded. Please refresh the page.';
+    return;
+  }
+
+  try {
+    const ships = await parseExcel(file);
+    if (!ships.length) {
+      st.className = 'status-box error';
+      st.textContent = 'No shipment data found. Make sure the file has CARGO INFORMATION and SHIPMENT INFORMATION sections.';
+      return;
+    }
+
+    // Add status
+    const processed = ships.map(s => ({ ...s, status: getStatus(s) }));
+
+    st.textContent = 'Saving so your team can see the same data...';
+    const saved = await saveToServer(processed, file.name);
+
+    allShipments = processed;
+    updateMeta(file.name, new Date().toISOString());
+    applyFilters();
+    render();
+
+    st.className = 'status-box success';
+    if (saved) {
+      st.innerHTML = `<strong>${ships.length} shipment(s) loaded from ${ships.filter((v,i,a)=>a.findIndex(x=>x.sheet===v.sheet)===i).length} sheet(s)</strong><br>✓ Shared with your team — everyone at this URL sees the same data now.`;
+    } else {
+      st.innerHTML = `<strong>${ships.length} shipment(s) loaded</strong><br>Data shown locally. Sharing requires the Netlify function (check deployment).`;
+    }
+
+    setTimeout(() => closeModal(), 2500);
+  } catch(err) {
+    st.className = 'status-box error';
+    st.textContent = 'Error: ' + err.message;
+  }
+}
+
+// Drag & drop on the page
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f && (f.name.endsWith('.xlsx') || f.name.endsWith('.xls'))) handleFile(f);
+});
+
+const modalDrop = document.getElementById('modal-drop');
+modalDrop.addEventListener('dragover', e => { e.preventDefault(); modalDrop.classList.add('drag-over'); });
+modalDrop.addEventListener('dragleave', () => modalDrop.classList.remove('drag-over'));
+modalDrop.addEventListener('drop', e => { e.preventDefault(); modalDrop.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+
+const mainDrop = document.getElementById('main-drop');
+mainDrop.addEventListener('dragover', e => { e.preventDefault(); mainDrop.classList.add('drag-over'); });
+mainDrop.addEventListener('dragleave', () => mainDrop.classList.remove('drag-over'));
+mainDrop.addEventListener('drop', e => { e.preventDefault(); mainDrop.classList.remove('drag-over'); const f = e.dataTransfer.files[0]; if (f) { openModal(); setTimeout(() => handleFile(f), 100); } });
+
+// ═══════════════════════════════════════════
+//  FILTERS
+// ═══════════════════════════════════════════
+function onSearch(q) { searchQ = q.toLowerCase(); applyFilters(); render(); }
+
+function setStatusFilter(f) {
+  statusFilter = f;
+  applyFilters();
+  render();
+}
+
+function applyFilters() {
+  filtered = allShipments.filter(s => {
+    if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+    if (!searchQ) return true;
+    const text = [s.bl, s.carrier, s.destination, s.sheet, ...s.cargo.map(c => c.po + ' ' + c.style + ' ' + c.color)].join(' ').toLowerCase();
+    return text.includes(searchQ);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  META / STATUS
+// ═══════════════════════════════════════════
+let _fileName = '', _uploadedAt = '';
+function updateMeta(fileName, uploadedAt) {
+  _fileName = fileName; _uploadedAt = uploadedAt;
+  document.getElementById('meta-text').textContent = fileName + (uploadedAt ? ' · ' + timeAgo(uploadedAt) : '');
+  document.getElementById('badge-map').textContent = allShipments.length;
+}
+
+// ═══════════════════════════════════════════
+//  KPI STRIP
+// ═══════════════════════════════════════════
+function kpiHtml() {
+  const counts = { all: allShipments.length, 'on-time': 0, 'at-risk': 0, delayed: 0, delivered: 0 };
+  allShipments.forEach(s => { if (counts[s.status] !== undefined) counts[s.status]++; });
+  const items = [
+    { k:'all', l:'Total', v:counts.all, c:'#e2e8f0' },
+    { k:'on-time', l:'On Time', v:counts['on-time'], c:'var(--green)' },
+    { k:'at-risk', l:'At Risk', v:counts['at-risk'], c:'var(--amber)' },
+    { k:'delayed', l:'Delayed', v:counts.delayed, c:'var(--red)' },
+    { k:'delivered', l:'Delivered', v:counts.delivered, c:'var(--lime)' },
+  ];
+  return items.map(i => `<div class="kpi ${statusFilter===i.k?'active':''}" onclick="setStatusFilter('${i.k}')"><div class="kpi-num" style="color:${i.c}">${i.v}</div><div class="kpi-label">${i.l}</div></div>`).join('');
+}
+
+// ═══════════════════════════════════════════
+//  FILTER CHIPS
+// ═══════════════════════════════════════════
+function chipsHtml() {
+  const counts = {};
+  allShipments.forEach(s => counts[s.status] = (counts[s.status]||0)+1);
+  const statuses = ['all','on-time','at-risk','delayed','delivered','pending'];
+  const labels = { all:'All', 'on-time':'On Time', 'at-risk':'At Risk', delayed:'Delayed', delivered:'Delivered', pending:'Pending' };
+  return statuses.map(k => {
+    const cnt = k==='all' ? allShipments.length : (counts[k]||0);
+    return `<button class="chip ${statusFilter===k?'active':''}" onclick="setStatusFilter('${k}')">${labels[k]}<span class="chip-count">${cnt}</span></button>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════
+//  SHEET TABS
+// ═══════════════════════════════════════════
+let activeSheet = 'all';
+function sheetTabsHtml() {
+  const sheets = [...new Set(allShipments.map(s => s.sheet))];
+  if (sheets.length <= 1) return '';
+  const tabs = [{ k:'all', l:'All Sheets' }, ...sheets.map(s => ({ k:s, l:s }))];
+  return '<div class="sheet-tabs">' + tabs.map(t => `<button class="sheet-tab ${activeSheet===t.k?'active':''}" onclick="setSheet('${t.k}')">${t.l}</button>`).join('') + '</div>';
+}
+function setSheet(s) {
+  activeSheet = s;
+  applyFilters();
+  if (activeSheet !== 'all') filtered = filtered.filter(x => x.sheet === activeSheet);
+  render();
+}
+
+// ═══════════════════════════════════════════
+//  JOURNEY INDICATOR
+// ═══════════════════════════════════════════
+function journeyHtml(s) {
+  const steps = [s.hoDate, s.etdActual, s.etaTransit, s.etaGermany, s.deliveredMuja];
+  let html = '<div class="journey">';
+  let activated = false;
+  steps.forEach((d, i) => {
+    const dt = parseDate(d);
+    const past = dt && dt <= TODAY;
+    let cls = s.delivered ? 'done' : past ? (s.status==='delayed' ? 'late' : 'done') : '';
+    if (!cls && !activated) { cls = s.status==='delayed' ? 'late' : 'active'; activated = true; }
+    html += `<div class="jdot ${cls}"></div>`;
+    if (i < steps.length - 1) html += `<div class="jline ${cls==='done'?'done':cls==='late'?'late':''}"></div>`;
+  });
+  return html + '</div>';
+}
+
+// ═══════════════════════════════════════════
+//  BUFFER DISPLAY
+// ═══════════════════════════════════════════
+function bufferHtml(s) {
+  const b = daysBetween(s.etaGermany, s.requiredDate);
+  if (b === null) return '<span style="color:var(--muted)">—</span>';
+  const cls = b < 0 ? 'buffer-bad' : b < 7 ? 'buffer-warn' : 'buffer-ok';
+  const lbl = b < 0 ? `${Math.abs(b)}d overdue` : `${b}d buffer`;
+  return `<div>${fmt(s.requiredDate)}</div><div class="${cls}">${lbl}</div>`;
+}
+
+// ═══════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════
+function render() {
+  if (!allShipments.length) return; // keep empty state
+
+  // Apply sheet filter too
+  let display = filtered;
+  if (activeSheet !== 'all') display = display.filter(s => s.sheet === activeSheet);
+
+  document.getElementById('content').innerHTML = ''; // clear
+
+  if (currentView === 'table') renderTable(display);
+  else if (currentView === 'timeline') renderTimeline(display);
+  else if (currentView === 'cargo') renderCargo(display);
+  else if (currentView === 'map') renderMap(display);
+}
+
+function renderTable(data) {
+  const sheets = sheetTabsHtml();
+  const kpis = kpiHtml();
+  const chips = chipsHtml();
+
+  const rows = data.length === 0
+    ? '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:40px">No shipments match your filters</td></tr>'
+    : data.map(s => {
+        const totalQty = s.cargo.reduce((a, c) => a + c.qty, 0);
+        const etdDelay = daysBetween(s.orgEtd, s.etdActual);
+        const cargoTags = s.cargo.slice(0, 2).map(c => `<span class="tag tag-po">PO ${c.po}</span><span class="tag tag-style">${c.style}</span>`).join('') + (s.cargo.length > 2 ? `<span style="color:var(--muted);font-size:10px">+${s.cargo.length-2}</span>` : '');
+        return `<tr class="${ROW_CLASS[s.status]||''}" onclick="openDrawer('${s.bl}')">
+          <td><div style="font-weight:600">${s.carrier}</div><div style="font-size:10px;color:var(--muted);margin-top:2px">${s.bl}</div><div style="font-size:9px;color:var(--muted);margin-top:1px">${s.sheet}</div></td>
+          <td>${fmt(s.hoDate)}</td>
+          <td><div>${fmt(s.etdActual)}</div>${etdDelay > 0 ? `<div style="font-size:10px;color:var(--red)">+${etdDelay}d vs plan</div>` : ''}</td>
+          <td><div>${fmt(s.etaTransit)}</div><div style="font-size:10px;color:var(--muted)">Dep: ${fmt(s.departTransit)}</div></td>
+          <td>${fmt(s.etaGermany)}</td>
+          <td>${bufferHtml(s)}</td>
+          <td><span class="badge ${STATUS_BADGE[s.status]||''}">${STATUS_LABELS[s.status]||s.status}</span></td>
+          <td>${journeyHtml(s)}</td>
+          <td><div style="font-size:11px">${cargoTags}</div><div style="font-size:11px;color:var(--muted2);margin-top:3px">${totalQty.toLocaleString()} pcs</div></td>
+        </tr>`;
+      }).join('');
+
+  document.getElementById('content').innerHTML = `
+    ${_uploadedAt ? `<div class="share-box">📡 <strong>Shared data</strong> from <strong>${_fileName}</strong> — uploaded ${timeAgo(_uploadedAt)}<br><span class="share-url">${window.location.href}</span></div>` : ''}
+    <div class="kpi-row">${kpis}</div>
+    ${sheets}
+    <div class="filter-chips">${chips}</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Carrier / B/L</th><th>HO Date</th><th>ETD Actual</th><th>Transit Port</th><th>ETA Germany</th><th>Required IH</th><th>Status</th><th>Journey</th><th>Cargo</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+function renderTimeline(data) {
+  const sorted = [...data].sort((a,b) => (parseDate(a.etdActual)||0) - (parseDate(b.etdActual)||0));
+  const items = sorted.map(s => {
+    const milestones = [
+      { l:'HO', d:s.hoDate }, { l:'ETD', d:s.etdActual }, { l:'Transit', d:s.etaTransit },
+      { l:'Dep', d:s.departTransit }, { l:'ETA DE', d:s.etaGermany }, { l:'MUJA', d:s.deliveredMuja }, { l:'Req', d:s.requiredDate }
+    ];
+    const msHtml = milestones.map((m, i) => {
+      const dt = parseDate(m.d), past = dt && dt <= TODAY;
+      const dotCls = past ? (s.status==='delayed'?'late':'done') : '';
+      const connCls = i < milestones.length-1 ? (past ? (s.status==='delayed'?'late':'done') : '') : '';
+      let html = `<div class="tl-ms"><div class="tl-ms-dot ${dotCls}"></div><div class="tl-ms-label">${m.l}</div><div class="tl-ms-date">${dt ? fmtShort(m.d) : '—'}</div></div>`;
+      if (i < milestones.length-1) html += `<div class="tl-ms-connector ${connCls}"></div>`;
+      return html;
+    }).join('');
+    const buf = daysBetween(s.etaGermany, s.requiredDate);
+    const bufCls = buf === null ? '' : buf < 0 ? 'buffer-bad' : buf < 7 ? 'buffer-warn' : 'buffer-ok';
+    return `<div class="tl-view-item" onclick="openDrawer('${s.bl}')">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px">
+        <div><div style="font-weight:600">${s.carrier}</div><div style="font-size:10px;color:var(--muted)">${s.bl} · ${s.sheet} · ${s.cargo.reduce((a,c)=>a+c.qty,0).toLocaleString()} pcs</div></div>
+        <div style="display:flex;align-items:center;gap:8px">${buf!==null?`<span class="${bufCls}">${buf<0?Math.abs(buf)+'d overdue':buf+'d buffer'}</span>`:''}<span class="badge ${STATUS_BADGE[s.status]||''}">${STATUS_LABELS[s.status]}</span></div>
+      </div>
+      <div class="tl-milestones">${msHtml}</div>
+    </div>`;
+  }).join('') || '<div style="color:var(--muted);padding:40px;text-align:center">No shipments match</div>';
+
+  document.getElementById('content').innerHTML = `<div class="kpi-row">${kpiHtml()}</div><div class="filter-chips">${chipsHtml()}</div>${items}`;
+}
+
+function renderCargo(data) {
+  const all = [];
+  data.forEach(s => s.cargo.forEach(c => all.push({ ...c, _bl: s.bl, _carrier: s.carrier, _sheet: s.sheet, _status: s.status })));
+  const total = all.reduce((a,c) => a+c.qty, 0);
+  const rows = all.map(c => `<tr onclick="openDrawer('${c._bl}')">
+    <td><span class="tag tag-po">PO ${c.po}</span></td>
+    <td><span class="tag tag-style">${c.style}</span></td>
+    <td style="color:var(--muted2)">${c.color}</td>
+    <td style="color:var(--muted2)">${c.season}</td>
+    <td style="color:var(--muted2)">${c.wd}</td>
+    <td style="text-align:right;font-size:15px;font-weight:700;color:var(--blue)">${c.qty.toLocaleString()}</td>
+    <td style="font-size:10px;color:var(--muted2)">${c.invoice}</td>
+    <td><div style="font-size:11px">${c._carrier}</div><div style="font-size:10px;color:var(--muted)">${c._bl} · ${c._sheet}</div></td>
+    <td><span class="badge ${STATUS_BADGE[c._status]||''}">${STATUS_LABELS[c._status]}</span></td>
+  </tr>`).join('');
+
+  document.getElementById('content').innerHTML = `
+    <div style="color:var(--muted2);margin-bottom:14px;font-size:12px">${all.length} cargo lines · ${total.toLocaleString()} total units</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>PO</th><th>Style</th><th>Colour</th><th>Season</th><th>WD</th><th style="text-align:right">Qty</th><th>Invoice</th><th>Carrier / B/L</th><th>Status</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+}
+
+function renderMap(data) {
+  const cards = data.map(s => {
+    const pos = getVesselPos(s);
+    return `<div class="map-card" id="mc-${s.bl.replace(/\W/g,'_')}" onclick="focusVessel('${s.bl}',${pos.lat},${pos.lng})">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <h4>${s.carrier}</h4>
+        <span class="badge ${STATUS_BADGE[s.status]||''}">${STATUS_LABELS[s.status]}</span>
+      </div>
+      <p>${s.bl} · ${s.sheet}</p>
+      <p style="color:var(--teal);margin-top:4px">📍 ${pos.name}</p>
+    </div>`;
+  }).join('');
+
+  document.getElementById('content').innerHTML = `<div class="map-layout"><div class="map-sidebar">${cards}</div><div id="mapbox"></div></div>`;
+
+  setTimeout(() => {
+    if (leafMap) { leafMap.remove(); leafMap = null; }
+    leafMap = L.map('mapbox', { center: [20, 65], zoom: 3 });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OSM' }).addTo(leafMap);
+    L.polyline(ROUTE.map(w => [w.lat, w.lng]), { color: 'rgba(90,180,240,.15)', weight: 2, dashArray:'6,5' }).addTo(leafMap);
+    const colors = { 'on-time':'#34d399', delayed:'#f05060', 'at-risk':'#f5a623', pending:'#5ab4f0', delivered:'#b8f735' };
+    data.forEach(s => {
+      const pos = getVesselPos(s);
+      const col = colors[s.status] || '#5ab4f0';
+      const icon = L.divIcon({ className:'', html:`<div style="width:14px;height:14px;border-radius:50%;background:${col};border:2px solid rgba(255,255,255,.8);box-shadow:0 0 8px ${col}80"></div>`, iconSize:[14,14], iconAnchor:[7,7] });
+      L.marker([pos.lat, pos.lng], { icon }).addTo(leafMap)
+        .bindPopup(`<b>${s.carrier}</b><br>${s.bl}<br>📍 ${pos.name}<br>ETA: ${fmt(s.etaGermany)}`);
+    });
+  }, 100);
+}
+
+function focusVessel(bl, lat, lng) {
+  document.querySelectorAll('.map-card').forEach(c => c.classList.remove('selected'));
+  const id = bl.replace(/\W/g,'_');
+  document.getElementById('mc-' + id)?.classList.add('selected');
+  if (leafMap) leafMap.setView([lat, lng], 6, { animate: true });
+}
+
+// ═══════════════════════════════════════════
+//  DETAIL DRAWER
+// ═══════════════════════════════════════════
+function openDrawer(bl) {
+  const s = allShipments.find(x => x.bl === bl);
+  if (!s) return;
+  document.getElementById('drawer-title').textContent = s.carrier;
+  document.getElementById('drawer-badges').innerHTML = `<span class="badge ${STATUS_BADGE[s.status]||''}">${STATUS_LABELS[s.status]}</span><span style="font-size:10px;color:var(--muted)">${s.sheet}</span>`;
+
+  const etdDelay = daysBetween(s.orgEtd, s.etdActual);
+  const buf = daysBetween(s.etaGermany, s.requiredDate);
+  const bufCls = buf === null ? '' : buf < 0 ? 'buffer-bad' : buf < 7 ? 'buffer-warn' : 'buffer-ok';
+  const pos = getVesselPos(s);
+  const totalQty = s.cargo.reduce((a,c) => a+c.qty, 0);
+
+  const cargoRows = s.cargo.map(c => `<tr><td><span class="tag tag-po">PO ${c.po}</span></td><td><span class="tag tag-style">${c.style}</span></td><td style="color:var(--muted2);font-size:11px">${c.color}</td><td style="color:var(--muted);font-size:11px">${c.wd}</td><td class="right" style="font-weight:700;color:var(--blue)">${c.qty.toLocaleString()}</td></tr>`).join('');
+
+  const tlSteps = [
+    { l:'Handover to Carrier', d:s.hoDate },
+    { l:'ETD Vietnam (Actual)', d:s.etdActual, note: etdDelay > 0 ? `Original: ${fmt(s.orgEtd)} (+${etdDelay}d)` : `Original: ${fmt(s.orgEtd)} ✓` },
+    { l:'ETA Transshipment Port', d:s.etaTransit },
+    { l:'Depart Transshipment', d:s.departTransit },
+    { l:'ETA Germany', d:s.etaGermany },
+    { l:'Delivered MUJA', d:s.deliveredMuja },
+  ];
+  let tlActivated = false;
+  const tlHtml = tlSteps.map(st => {
+    const dt = parseDate(st.d), past = dt && dt <= TODAY;
+    let cls = s.delivered ? 'done' : past ? (s.status==='delayed' ? 'late' : 'done') : '';
+    if (!cls && !tlActivated) { cls = s.status==='delayed' ? 'late' : 'active'; tlActivated = true; }
+    return `<li class="tl-item"><div class="tl-dot ${cls}"></div><div><div class="tl-label">${st.l}</div><div class="tl-date">${fmt(st.d)}${st.note ? ' · ' + st.note : ''}</div></div></li>`;
+  }).join('');
+
+  document.getElementById('drawer-body').innerHTML = `
+    <div class="section">
+      <div class="section-title">Shipment Info</div>
+      <div class="row"><span class="row-key">B/L Number</span><span class="row-val">${s.bl}</span></div>
+      <div class="row"><span class="row-key">Sheet</span><span class="row-val">${s.sheet}</span></div>
+      <div class="row"><span class="row-key">Mode</span><span class="row-val">${s.shipMode}</span></div>
+      <div class="row"><span class="row-key">Route</span><span class="row-val">Ho Chi Minh → ${s.destination}</span></div>
+      <div class="row"><span class="row-key">Season / WD</span><span class="row-val">${s.cargo[0]?.season||'—'} · ${s.cargo[0]?.wd||'—'}</span></div>
+    </div>
+    <div class="section">
+      <div class="section-title">Key Dates</div>
+      <div class="row"><span class="row-key">Original ETD</span><span class="row-val">${fmt(s.orgEtd)}</span></div>
+      <div class="row"><span class="row-key">HO Date</span><span class="row-val">${fmt(s.hoDate)}</span></div>
+      <div class="row"><span class="row-key">ETD Actual</span><span class="row-val" style="${etdDelay>0?'color:var(--amber)':''}">${fmt(s.etdActual)}${etdDelay>0?' (+'+etdDelay+'d)':''}</span></div>
+      <div class="row"><span class="row-key">ETA Transit Port</span><span class="row-val">${fmt(s.etaTransit)}</span></div>
+      <div class="row"><span class="row-key">Depart Transit</span><span class="row-val">${fmt(s.departTransit)}</span></div>
+      <div class="row"><span class="row-key">ETA Germany</span><span class="row-val">${fmt(s.etaGermany)}</span></div>
+      <div class="row"><span class="row-key">Delivered MUJA</span><span class="row-val">${fmt(s.deliveredMuja)}</span></div>
+      <div class="row"><span class="row-key">Required In-House</span><span class="row-val" style="${buf!==null&&buf<7?'color:var(--red)':buf!==null&&buf<14?'color:var(--amber)':''}">${fmt(s.requiredDate)}${buf!==null?' ('+buf+'d)':''}</span></div>
+    </div>
+    <div class="section">
+      <div class="section-title">Cargo — ${totalQty.toLocaleString()} pcs total · ${s.cargo[0]?.invoice||''}</div>
+      <table class="mini-table"><thead><tr><th>PO</th><th>Style</th><th>Colour</th><th>WD</th><th class="right">Qty</th></tr></thead><tbody>${cargoRows}</tbody></table>
+    </div>
+    <div class="section">
+      <div class="section-title">Current Position — ${pos.name}</div>
+      <div style="color:var(--teal);font-size:11px">📍 ${pos.lat.toFixed(3)}, ${pos.lng.toFixed(3)} · ${pos.name}<br><span style="color:var(--muted);font-size:10px">Position estimated from ETD/ETA voyage progress</span></div>
+    </div>
+    <div class="section">
+      <div class="section-title">Journey Timeline</div>
+      <ul class="timeline">${tlHtml}</ul>
+    </div>`;
+
+  document.getElementById('overlay').style.display = 'block';
+  document.getElementById('drawer').style.display = 'block';
+}
+
+function closeDrawer() {
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('drawer').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════
+function nav(view, el) {
+  currentView = view;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+  const titles = { table:'Overview', timeline:'Timeline', cargo:'Cargo Detail', map:'Live Map' };
+  document.getElementById('page-title').textContent = titles[view] || view;
+  if (allShipments.length) render();
+}
+
+// ═══════════════════════════════════════════
+//  MODAL
+// ═══════════════════════════════════════════
+function openModal() {
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('status-box').style.display = 'none';
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeModal(); closeDrawer(); }
+});
+
+// ═══════════════════════════════════════════
+//  INIT — load from server on page open
+// ═══════════════════════════════════════════
+(async () => {
+  const data = await loadFromServer();
+  if (data && data.ships && data.ships.length) {
+    allShipments = data.ships.map(s => ({ ...s, status: getStatus(s) }));
+    applyFilters();
+    updateMeta(data.fileName || 'Shipment data', data.uploadedAt);
+    render();
+  }
+  // else: empty state stays, waiting for upload
+})();
+</script>
+</body>
+</html>
+
+[build]
+  publish = "."
+  command = "npm install"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+{
+  "name": "dawn-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": { "@netlify/blobs": "^8.1.0" }
+}
